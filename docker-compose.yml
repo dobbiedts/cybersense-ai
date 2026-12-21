@@ -4,6 +4,7 @@ services:
       context: .
       dockerfile: demo-app/Dockerfile
     container_name: demo-app
+    restart: unless-stopped
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:8000/health || exit 1"]
       interval: 15s
@@ -17,6 +18,7 @@ services:
       context: .
       dockerfile: ai-gate/Dockerfile
     container_name: ai-gate
+    restart: unless-stopped
     # Internal services bind to localhost only: reachable for local testing,
     # not from the network. Only ModSecurity (8080) is public, so nothing
     # can reach the AI gate or the APIs around the WAF.
@@ -71,6 +73,7 @@ services:
       context: .
       dockerfile: project-a/xss-api/Dockerfile
     container_name: xss-api
+    restart: unless-stopped
     ports:
       - "127.0.0.1:5000:5000"
     environment:
@@ -90,6 +93,7 @@ services:
       context: .
       dockerfile: project-a/sql-api/Dockerfile
     container_name: sql-api
+    restart: unless-stopped
     ports:
       - "127.0.0.1:5001:5000"
     environment:
@@ -109,6 +113,7 @@ services:
       context: .
       dockerfile: compliance-engine/Dockerfile
     container_name: compliance-engine
+    restart: unless-stopped
     ports:
       - "127.0.0.1:5002:5002"
     healthcheck:
@@ -124,6 +129,7 @@ services:
       context: .
       dockerfile: bridge/Dockerfile
     container_name: bridge
+    restart: unless-stopped
     ports:
       - "127.0.0.1:5003:5003"
     volumes:
