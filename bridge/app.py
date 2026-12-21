@@ -26,9 +26,18 @@ ATTACK_CONTROLS = {
 
 # How the APIs respond at each risk level
 RISK_PROFILES = {
-    "normal":   {"severity_escalation": 0, "watch_threshold": None},
-    "elevated": {"severity_escalation": 1, "watch_threshold": 0.3},
-    "critical": {"severity_escalation": 2, "watch_threshold": 0.2},
+    "normal":   {"severity_escalation": 0},
+    "elevated": {"severity_escalation": 1},
+    "critical": {"severity_escalation": 2},
+}
+
+# Near-miss watchlist thresholds, per attack type, from watchlist_tune.py (Dec 2026).
+# SQLi scores below 0.5 overlap heavily with harmless input (queue precision 1-2%),
+# so SQLi uses higher thresholds; XSS noise stays low down to 0.15.
+WATCH_THRESHOLDS = {
+    "normal":   {"sqli": None, "xss": None},
+    "elevated": {"sqli": 0.45, "xss": 0.35},
+    "critical": {"sqli": 0.25, "xss": 0.15},
 }
 
 # Re-run the CE assessment after this many new threats, per risk level
@@ -129,7 +138,6 @@ def detection_breakdown(events, rule_counts):
     return "\n".join(lines)
 
 
-
 # --- Build evidence document ---
 def boundary_line(label, events):
     """CE1 wording based on which layer stopped the attempts."""
@@ -220,7 +228,8 @@ def apply_risk_feedback(ce_scores, trigger, events_assessed):
         min_score = min(float(ce_scores.get(c, 1.0)) for c in controls)
         level = risk_level_for(min_score)
         plan[attack] = {"risk_level": level, "min_ce_score": round(min_score, 3),
-                        **RISK_PROFILES[level]}
+                        **RISK_PROFILES[level],
+                        "watch_threshold": WATCH_THRESHOLDS[level][attack]}
 
     pushed = {}
     for attack, url in (("sqli", SQLI_API_URL), ("xss", XSS_API_URL)):
@@ -308,9 +317,51 @@ def new_threats_since(timestamp):
     return n
 
 
+# --- Keep the APIs on the last assessed risk plan ---
+def expected_config(level, attack):
+    return {"risk_level": level, **RISK_PROFILES[level],
+            "watch_threshold": WATCH_THRESHOLDS[level][attack]}
+
+
+def sync_risk_config():
+    """
+    The APIs hold their risk settings in memory, so a restart resets them to
+    normal. Compare each API's live config with the last assessed plan and
+    re-push it if they differ. Runs at startup and on every auto-check.
+    """
+    conn = db()
+    try:
+        row = conn.execute(
+            'SELECT sqli_risk, xss_risk FROM risk_log ORDER BY timestamp DESC LIMIT 1'
+        ).fetchone()
+    finally:
+        conn.close()
+    if not row:
+        return
+    levels = {"sqli": row[0], "xss": row[1]}
+    for attack, url in (("sqli", SQLI_API_URL), ("xss", XSS_API_URL)):
+        want = expected_config(levels[attack], attack)
+        try:
+            live = requests.get(f"{url}/config", timeout=5).json()
+            if all(live.get(k) == v for k, v in want.items()):
+                continue
+            r = requests.post(f"{url}/config/risk", json=want, timeout=5)
+            print(f"[risk-sync] {attack}: restored {want} ({'ok' if r.ok else r.status_code})", flush=True)
+        except Exception as exc:
+            print(f"[risk-sync] {attack}: {exc}", flush=True)
+
+
 def auto_reassess_loop():
+    try:
+        sync_risk_config()
+    except Exception as exc:
+        print(f"[risk-sync] error: {exc}", flush=True)
     while True:
         time.sleep(AUTO_CHECK_SECONDS)
+        try:
+            sync_risk_config()
+        except Exception as exc:
+            print(f"[risk-sync] error: {exc}", flush=True)
         try:
             level, last = current_risk_and_last_assessment()
             new = new_threats_since(last)
