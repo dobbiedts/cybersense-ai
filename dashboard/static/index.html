@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CyberSense AI Dashboard</title>
+    <link rel="stylesheet" href="/static/style.css">
+    <script src="/static/app.js" defer></script>
+</head>
+
+<body>
+    <header class="top">
+        <div>
+            <h1>CyberSense AI</h1>
+            <p class="sub">Threat detection and Cyber Essentials feedback loop</p>
+        </div>
+        <div class="top-actions">
+            <span id="updated" class="muted">Loading...</span>
+            <button id="run" type="button">Run assessment</button>
+        </div>
+    </header>
+    <p id="notice" class="notice" hidden></p>
+
+    <main>
+        <section class="row">
+            <article class="card risk" id="risk-sqli">
+                <h2>SQL injection API</h2>
+                <div class="risk-level" data-field="level">-</div>
+                <dl>
+                    <div><dt>Severity escalation</dt>
+                        <dd data-field="escalation">-</dd>
+                    </div>
+                    <div><dt>Watch threshold</dt>
+                        <dd data-field="watch">-</dd>
+                    </div>
+                    <div><dt>Detection threshold</dt>
+                        <dd data-field="detect">-</dd>
+                    </div>
+                </dl>
+            </article>
+            <article class="card risk" id="risk-xss">
+                <h2>XSS API</h2>
+                <div class="risk-level" data-field="level">-</div>
+                <dl>
+                    <div><dt>Severity escalation</dt>
+                        <dd data-field="escalation">-</dd>
+                    </div>
+                    <div><dt>Watch threshold</dt>
+                        <dd data-field="watch">-</dd>
+                    </div>
+                    <div><dt>Detection threshold</dt>
+                        <dd data-field="detect">-</dd>
+                    </div>
+                </dl>
+            </article>
+            <article class="card">
+                <h2>Last 24 hours</h2>
+                <div class="stats" id="stats"></div>
+            </article>
+        </section>
+
+        <section class="row two">
+            <article class="card">
+                <h2>Cyber Essentials controls <span class="muted" id="ce-time"></span></h2>
+                <div id="ce-bars" class="ce-bars"></div>
+                <p class="legend"><span class="dot pass"></span>pass 0.7+ <span class="dot warn"></span>warn 0.5 to 0.7 <span class="dot fail"></span>fail below 0.5</p>
+            </article>
+            <article class="card">
+                <h2>Control scores over time</h2>
+                <div id="ce-trend" class="trend"></div>
+                <div id="ce-trend-legend" class="legend"></div>
+            </article>
+        </section>
+
+        <section class="row two">
+            <article class="card">
+                <h2>Which layer stopped attacks</h2>
+                <div id="split"></div>
+            </article>
+            <article class="card">
+                <h2>Top WAF rules</h2>
+                <div id="rules"></div>
+            </article>
+        </section>
+
+        <section class="card">
+            <h2>Threat events <span class="muted">(latest 50)</span></h2>
+            <div class="table-wrap">
+                <table id="events">
+                    <thead>
+                        <tr>
+                            <th>Time (UTC)</th>
+                            <th>Type</th>
+                            <th>Stopped by</th>
+                            <th>ML</th>
+                            <th>DL</th>
+                            <th>Severity</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="row two">
+            <article class="card">
+                <h2>Watchlist <span class="muted">(near misses for review)</span></h2>
+                <div class="table-wrap">
+                    <table id="watchlist">
+                        <thead>
+                            <tr>
+                                <th>Time (UTC)</th>
+                                <th>Type</th>
+                                <th>RF</th>
+                                <th>DL</th>
+                                <th>Payload</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </article>
+            <article class="card">
+                <h2>WAF blocks</h2>
+                <div class="table-wrap">
+                    <table id="waf">
+                        <thead>
+                            <tr>
+                                <th>Time (UTC)</th>
+                                <th>Type</th>
+                                <th>Rules</th>
+                                <th>Request</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </article>
+        </section>
+
+        <section class="card">
+            <h2>Risk changes</h2>
+            <div class="table-wrap">
+                <table id="feedback">
+                    <thead>
+                        <tr>
+                            <th>Time (UTC)</th>
+                            <th>Trigger</th>
+                            <th>SQLi risk</th>
+                            <th>XSS risk</th>
+                            <th>Events</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section class="card">
+            <details>
+                <summary>
+                    <h2>Evidence report sent to the compliance engine</h2>
+                </summary>
+                <pre id="evidence">-</pre>
+            </details>
+        </section>
+    </main>
+</body>
+
+</html>

@@ -164,6 +164,29 @@ services:
     networks:
       - security-net
 
+  dashboard:
+    build:
+      context: .
+      dockerfile: dashboard/Dockerfile
+    container_name: dashboard
+    restart: unless-stopped
+    # Localhost only, like the other internal services
+    ports:
+      - "127.0.0.1:5004:5004"
+    environment:
+      - BRIDGE_URL=http://bridge:5003
+      - SQLI_CONFIG_URL=http://sql-api:5000/config
+      - XSS_CONFIG_URL=http://xss-api:5000/config
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5004/health || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+    depends_on:
+      - bridge
+    networks:
+      - security-net
+
 networks:
   security-net:
     driver: bridge

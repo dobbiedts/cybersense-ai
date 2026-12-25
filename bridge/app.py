@@ -431,6 +431,48 @@ def evidence_preview():
     return jsonify({"events": len(events), "evidence": build_evidence_document(events)}), 200
 
 
+@app.route('/api/summary', methods=['GET'])
+def summary():
+    """Last-24-hour counts for the dashboard: totals, WAF/AI split and WAF rules per attack type."""
+    events = get_recent_threats(hours=24)
+    rules = waf_rule_counts(hours=24)
+
+    def part(attack):
+        ev = [e for e in events if e['attack_type'] == attack]
+        waf = sum(1 for e in ev if is_waf(e))
+        return {"total": len(ev), "waf": waf, "ai": len(ev) - waf, "rules": rules.get(attack, {})}
+
+    waf_total = sum(1 for e in events if is_waf(e))
+    return jsonify({
+        "total": len(events),
+        "high_severity": sum(1 for e in events if e['severity'] in ('high', 'critical')),
+        "waf": waf_total,
+        "ai": len(events) - waf_total,
+        "sqli": part("sqli"),
+        "xss": part("xss"),
+    }), 200
+
+
+@app.route('/api/ce-history', methods=['GET'])
+def view_ce_history():
+    """Last 50 CE assessments, oldest first, for the trend chart."""
+    conn = db()
+    rows = conn.execute(
+        'SELECT timestamp, scores FROM ce_scores ORDER BY timestamp DESC LIMIT 50'
+    ).fetchall()
+    conn.close()
+    history = []
+    for t, s in reversed(rows):
+        # Skip rows that can't be charted (empty or non-JSON scores from older versions)
+        try:
+            scores = json.loads(s)
+        except (TypeError, ValueError):
+            continue
+        if isinstance(scores, dict) and scores:
+            history.append({"timestamp": t, "scores": scores})
+    return jsonify({"total": len(history), "history": history}), 200
+
+
 @app.route('/api/ce-scores', methods=['GET'])
 def view_ce_scores():
     conn = db()
