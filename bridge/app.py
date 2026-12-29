@@ -9,7 +9,7 @@ from datetime import datetime, timedelta
 
 app = Flask(__name__)
 
-DB_PATH      = '/data/events.db'
+DB_PATH      = os.environ.get('DB_PATH', '/data/events.db')
 CE_API_URL   = os.environ.get('CE_API_URL',   'http://compliance-engine:5002/api/assess-evidence')
 SQLI_API_URL = os.environ.get('SQLI_API_URL', 'http://sql-api:5000')
 XSS_API_URL  = os.environ.get('XSS_API_URL',  'http://xss-api:5000')
@@ -58,7 +58,7 @@ def db():
 
 
 def init_db():
-    os.makedirs('/data', exist_ok=True)
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = db()
     conn.execute('CREATE TABLE IF NOT EXISTS ce_scores (timestamp TEXT, scores TEXT)')
     # Full compliance-engine answer (status, gaps, remediation) for the report
@@ -379,7 +379,9 @@ def auto_reassess_loop():
             print(f"[auto-reassess] error: {exc}", flush=True)
 
 
-threading.Thread(target=auto_reassess_loop, daemon=True).start()
+# Tests switch the background loop off with BRIDGE_AUTO_LOOP=false
+if os.environ.get('BRIDGE_AUTO_LOOP', 'true').lower() == 'true':
+    threading.Thread(target=auto_reassess_loop, daemon=True).start()
 
 
 # --- Routes ---
