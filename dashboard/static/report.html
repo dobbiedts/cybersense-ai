@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>CyberSense AI Cyber Essentials Report</title>
+    <link rel="stylesheet" href="/static/report.css">
+    <script src="/static/report.js" defer></script>
+</head>
+
+<body>
+    <div class="toolbar">
+        <a href="/">Back to dashboard</a>
+        <button id="print" type="button">Print / Save as PDF</button>
+    </div>
+
+    <article class="page">
+        <header class="head">
+            <div>
+                <p class="kicker">CyberSense AI</p>
+                <h1>Cyber Essentials evidence report</h1>
+                <p class="meta" id="meta">Loading...</p>
+            </div>
+            <div class="overall" id="overall">-</div>
+        </header>
+
+        <section>
+            <h2>Control assessment</h2>
+            <table class="controls">
+                <thead>
+                    <tr>
+                        <th>Control</th>
+                        <th>Score</th>
+                        <th>Status</th>
+                        <th>What to do</th>
+                    </tr>
+                </thead>
+                <tbody id="controls"></tbody>
+            </table>
+        </section>
+
+        <section class="two">
+            <div>
+                <h2>Attack activity (last 24 hours)</h2>
+                <dl class="facts" id="facts"></dl>
+            </div>
+            <div>
+                <h2>How attacks were stopped</h2>
+                <dl class="facts" id="layers"></dl>
+            </div>
+        </section>
+
+        <section>
+            <h2>Most triggered WAF rules</h2>
+            <p id="rules" class="muted">-</p>
+        </section>
+
+        <section>
+            <h2>Evidence assessed</h2>
+            <pre id="evidence">-</pre>
+        </section>
+
+        <footer class="foot">
+            <p><strong>About this report.</strong> Scores are produced automatically by the CyberSense AI rule-based compliance engine from attacks detected by the ModSecurity WAF and the AI models. They indicate where detected attack activity points to
+                gaps in the five Cyber Essentials controls. This is not a Cyber Essentials certification or a full self-assessment.</p>
+        </footer>
+    </article>
+</body>
+
+</html>

@@ -35,7 +35,7 @@ API_CONFIG = {
 CSRF_HEADER = "cybersense-dashboard"
 
 BRIDGE_GET = {"summary", "events", "waf-events", "watchlist", "ce-scores",
-              "ce-history", "feedback", "evidence-preview"}
+              "ce-history", "ce-latest", "feedback", "evidence-preview"}
 
 session = requests.Session()
 
@@ -125,6 +125,11 @@ def security_headers(resp):
 @app.route("/")
 def index():
     return send_from_directory(app.static_folder, "index.html")
+
+
+@app.route("/report")
+def report():
+    return send_from_directory(app.static_folder, "report.html")
 
 
 @app.route("/health")

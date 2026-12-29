@@ -45,7 +45,7 @@ REASSESS_AFTER = {"normal": 50, "elevated": 20, "critical": 5}
 AUTO_CHECK_SECONDS = int(os.environ.get('AUTO_CHECK_SECONDS', '30'))
 # Demo reset wipes all events and scores: only allowed when explicitly enabled
 DEMO_MODE = os.environ.get('DEMO_MODE', 'false').lower() == 'true'
-DEMO_TABLES = ("threat_events", "watchlist", "waf_events", "ce_scores", "risk_log")
+DEMO_TABLES = ("threat_events", "watchlist", "waf_events", "ce_scores", "ce_results", "risk_log")
 RISK_ORDER = ["normal", "elevated", "critical"]
 
 
@@ -61,6 +61,8 @@ def init_db():
     os.makedirs('/data', exist_ok=True)
     conn = db()
     conn.execute('CREATE TABLE IF NOT EXISTS ce_scores (timestamp TEXT, scores TEXT)')
+    # Full compliance-engine answer (status, gaps, remediation) for the report
+    conn.execute('CREATE TABLE IF NOT EXISTS ce_results (timestamp TEXT, events INTEGER, result TEXT)')
     conn.execute('''
         CREATE TABLE IF NOT EXISTS risk_log (
             timestamp       TEXT,
@@ -275,7 +277,9 @@ def run_assessment(trigger="manual"):
 
     ce_scores = ce_result.get('ce_scores', {})
     conn = db()
-    conn.execute('INSERT INTO ce_scores VALUES (?, ?)', (now_utc(), json.dumps(ce_scores)))
+    stamp = now_utc()
+    conn.execute('INSERT INTO ce_scores VALUES (?, ?)', (stamp, json.dumps(ce_scores)))
+    conn.execute('INSERT INTO ce_results VALUES (?, ?, ?)', (stamp, len(events), json.dumps(ce_result)))
     conn.commit()
     conn.close()
 
@@ -500,6 +504,22 @@ def view_ce_history():
         if isinstance(scores, dict) and scores:
             history.append({"timestamp": t, "scores": scores})
     return jsonify({"total": len(history), "history": history}), 200
+
+
+@app.route('/api/ce-latest', methods=['GET'])
+def view_ce_latest():
+    """Latest full assessment (scores, pass/warn/fail, gaps, remediation) for the report."""
+    conn = db()
+    try:
+        row = conn.execute(
+            'SELECT timestamp, events, result FROM ce_results ORDER BY timestamp DESC LIMIT 1'
+        ).fetchone()
+    except sqlite3.OperationalError:
+        row = None
+    conn.close()
+    if not row:
+        return jsonify({"status": "no assessment yet"}), 200
+    return jsonify({"timestamp": row[0], "events_assessed": row[1], "result": json.loads(row[2])}), 200
 
 
 @app.route('/api/ce-scores', methods=['GET'])

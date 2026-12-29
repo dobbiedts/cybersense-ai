@@ -17,15 +17,24 @@
         </div>
         <div class="top-actions">
             <span id="updated" class="muted">Loading...</span>
+            <button id="presenter" type="button" class="secondary">Presenter mode</button>
+            <a id="report-link" class="button secondary" href="/report" target="_blank" rel="noopener">CE report</a>
             <button id="run" type="button">Run assessment</button>
         </div>
     </header>
+    <div id="caption" class="caption" hidden>
+        <span id="caption-step" class="caption-step"></span>
+        <span id="caption-text"></span>
+    </div>
     <p id="notice" class="notice" hidden></p>
 
     <main>
         <section class="card demo">
             <h2>Demo controls <span class="muted">(sends test traffic through ModSecurity and the AI gate to the demo shop)</span></h2>
             <div class="demo-buttons">
+                <button type="button" id="play" class="play">Play guided demo</button>
+                <button type="button" id="stop" class="secondary" hidden>Stop</button>
+                <span class="divider"></span>
                 <button type="button" class="secondary" data-scenario="normal">Normal traffic</button>
                 <button type="button" data-scenario="sqli">SQL injection</button>
                 <button type="button" data-scenario="xss">XSS</button>
@@ -34,7 +43,7 @@
                 <button type="button" id="reset" class="danger">Reset demo</button>
             </div>
             <div id="sim-summary" class="sim-summary" hidden></div>
-            <div class="table-wrap" id="sim-wrap" hidden>
+            <div class="table-wrap detail" id="sim-wrap" hidden>
                 <table id="sim">
                     <thead>
                         <tr>
@@ -45,6 +54,48 @@
                     </thead>
                     <tbody></tbody>
                 </table>
+            </div>
+        </section>
+
+        <section class="card">
+            <h2>How requests flow <span class="muted">(live during demo traffic)</span></h2>
+            <div class="arch">
+                <svg id="arch-svg" viewBox="0 35 1000 160" role="img" aria-label="Request flow: client, ModSecurity WAF, AI gate, demo shop">
+        <line class="arch-link" x1="170" y1="85" x2="250" y2="85"></line>
+        <g id="arch-dots"></g>
+        <line class="arch-link" x1="410" y1="85" x2="510" y2="85"></line>
+        <line class="arch-link" x1="670" y1="85" x2="790" y2="85"></line>
+
+        <g class="arch-node" id="node-client">
+          <rect x="10" y="45" width="160" height="80" rx="10"></rect>
+          <text x="90" y="80" class="arch-title">Client</text>
+          <text x="90" y="102" class="arch-sub">browser / attacker</text>
+        </g>
+        <g class="arch-node waf" id="node-waf">
+          <rect x="250" y="45" width="160" height="80" rx="10"></rect>
+          <text x="330" y="80" class="arch-title">ModSecurity</text>
+          <text x="330" y="102" class="arch-sub">OWASP CRS signatures</text>
+        </g>
+        <g class="arch-node ai" id="node-ai">
+          <rect x="510" y="45" width="160" height="80" rx="10"></rect>
+          <text x="590" y="80" class="arch-title">AI gate</text>
+          <text x="590" y="102" class="arch-sub">RF + deep learning</text>
+        </g>
+        <g class="arch-node allowed" id="node-shop">
+          <rect x="790" y="45" width="160" height="80" rx="10"></rect>
+          <text x="870" y="80" class="arch-title">Demo shop</text>
+          <text x="870" y="102" class="arch-sub">protected app</text>
+        </g>
+
+        <text x="90" y="160" class="arch-count" id="count-client">0</text>
+        <text x="90" y="182" class="arch-label">requests sent</text>
+        <text x="330" y="160" class="arch-count waf" id="count-waf">0</text>
+        <text x="330" y="182" class="arch-label">blocked by signatures</text>
+        <text x="590" y="160" class="arch-count ai" id="count-ai">0</text>
+        <text x="590" y="182" class="arch-label">blocked by AI models</text>
+        <text x="870" y="160" class="arch-count allowed" id="count-shop">0</text>
+        <text x="870" y="182" class="arch-label">reached the shop</text>
+      </svg>
             </div>
         </section>
 
@@ -92,9 +143,8 @@
                 <p class="legend"><span class="dot pass"></span>pass 0.7+ <span class="dot warn"></span>warn 0.5 to 0.7 <span class="dot fail"></span>fail below 0.5</p>
             </article>
             <article class="card">
-                <h2>Control scores over time</h2>
-                <div id="ce-trend" class="trend"></div>
-                <div id="ce-trend-legend" class="legend"></div>
+                <h2>What to fix</h2>
+                <div id="remediation" class="remediation"></div>
             </article>
         </section>
 
@@ -104,31 +154,38 @@
                 <div id="split"></div>
             </article>
             <article class="card">
-                <h2>Top WAF rules</h2>
-                <div id="rules"></div>
+                <h2>Control scores over time</h2>
+                <div id="ce-trend" class="trend"></div>
+                <div id="ce-trend-legend" class="legend"></div>
             </article>
         </section>
 
-        <section class="card">
-            <h2>Threat events <span class="muted">(latest 50)</span></h2>
-            <div class="table-wrap">
-                <table id="events">
-                    <thead>
-                        <tr>
-                            <th>Time (UTC)</th>
-                            <th>Type</th>
-                            <th>Stopped by</th>
-                            <th>ML</th>
-                            <th>DL</th>
-                            <th>Severity</th>
-                        </tr>
-                    </thead>
-                    <tbody></tbody>
-                </table>
-            </div>
+        <section class="row two">
+            <article class="card">
+                <h2>Top WAF rules</h2>
+                <div id="rules"></div>
+            </article>
+            <article class="card">
+                <h2>Threat events <span class="muted">(latest 50)</span></h2>
+                <div class="table-wrap">
+                    <table id="events">
+                        <thead>
+                            <tr>
+                                <th>Time (UTC)</th>
+                                <th>Type</th>
+                                <th>Stopped by</th>
+                                <th>ML</th>
+                                <th>DL</th>
+                                <th>Severity</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </article>
         </section>
 
-        <section class="row two">
+        <section class="row two detail">
             <article class="card">
                 <h2>Watchlist <span class="muted">(near misses for review)</span></h2>
                 <div class="table-wrap">
@@ -164,7 +221,7 @@
             </article>
         </section>
 
-        <section class="card">
+        <section class="card detail">
             <h2>Risk changes</h2>
             <div class="table-wrap">
                 <table id="feedback">
@@ -182,7 +239,7 @@
             </div>
         </section>
 
-        <section class="card">
+        <section class="card detail">
             <details>
                 <summary>
                     <h2>Evidence report sent to the compliance engine</h2>

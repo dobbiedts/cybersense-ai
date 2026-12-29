@@ -21,6 +21,10 @@ so the Cyber Essentials scores aren't skewed by mislabelled events.
 Purely numeric values (e.g. 10, -3, 2.5) are allowed without asking the models:
 they can't carry SQL injection or XSS, and the models are unreliable on very
 short inputs (evaluation showed 10 of 301 numbers wrongly flagged).
+
+Blocked requests get JSON by default (scripts, the test harness) and a short
+HTML block page when a browser asks for HTML. Both carry the header
+X-CyberSense-Gate: blocked and the text "CyberSense AI gate".
 """
 import html
 import json
@@ -57,6 +61,8 @@ stats = {"checked": 0, "blocked": 0, "allowed": 0, "errors": 0,
 
 # A plain number: optional sign, digits, optional decimal part
 NUMERIC = re.compile(r"[+-]?\d+(?:\.\d+)?")
+
+ATTACK_NAMES = {"sqli": "SQL injection", "xss": "cross-site scripting (XSS)"}
 
 
 # ---------------------------------------------------------------- inputs
@@ -210,6 +216,36 @@ def inspect():
     return decision, to_record
 
 
+# ---------------------------------------------------------------- block responses
+def wants_html():
+    """True only when the client prefers HTML (a browser), not for */* or JSON clients."""
+    return request.accept_mimetypes.best_match(["application/json", "text/html"]) == "text/html"
+
+
+def block_page(decision, status):
+    if decision["reason"] == "detection unavailable":
+        title = "Request held"
+        detail = "The AI detection service is unavailable, so this request was held for safety."
+    else:
+        attacks = sorted({f["attack_type"] for f in decision["findings"] if f.get("primary")})
+        named = " and ".join(ATTACK_NAMES.get(a, a) for a in attacks) or "a suspicious pattern"
+        fields = sorted({f["input"].split(":", 1)[-1] for f in decision["findings"]})
+        title = "Request blocked"
+        detail = (f"The AI models detected {html.escape(named)} in "
+                  f"{html.escape(', '.join(fields))}. This request did not reach the application.")
+    return f"""<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{title} | CyberSense AI</title></head>
+<body style="margin:0;font:16px/1.5 system-ui,-apple-system,'Segoe UI',sans-serif;background:#0f1419;color:#e3e8ee;display:flex;min-height:100vh;align-items:center;justify-content:center">
+<div style="max-width:560px;padding:32px;border:1px solid #26303b;border-radius:12px;background:#171e26">
+<p style="margin:0;color:#4ea1ff;font-weight:700;letter-spacing:.5px;text-transform:uppercase;font-size:13px">CyberSense AI gate</p>
+<h1 style="margin:6px 0 12px;font-size:26px">{title}</h1>
+<p style="margin:0 0 16px">{detail}</p>
+<p style="margin:0;color:#8a96a3;font-size:14px">HTTP {status}. If you think this is a mistake, contact the site owner.</p>
+<p style="margin:16px 0 0"><a href="/" style="color:#4ea1ff">Back to the shop</a></p>
+</div></body></html>"""
+
+
 # ---------------------------------------------------------------- routes
 @app.route("/gate/health")
 def health():
@@ -236,9 +272,11 @@ def gate(path):
         print(json.dumps({"event": "blocked", "path": "/" + path, "ms": elapsed_ms, **decision}),
               flush=True)
         status = 503 if decision["reason"] == "detection unavailable" else 403
-        body = {"blocked_by": "CyberSense AI gate", **decision}
-        resp = jsonify(body)
-        resp.status_code = status
+        if wants_html():
+            resp = Response(block_page(decision, status), status=status, mimetype="text/html")
+        else:
+            resp = jsonify({"blocked_by": "CyberSense AI gate", **decision})
+            resp.status_code = status
         resp.headers["X-CyberSense-Gate"] = "blocked"
         return resp
 

@@ -254,16 +254,47 @@ function renderRules(s) {
     box.appendChild(el("p", { cls: "legend", text: "942xxx = SQL injection rules, 941xxx = XSS rules (OWASP CRS)" }));
 }
 
+function renderRemediation(latest) {
+    const box = $("#remediation");
+    box.replaceChildren();
+    if (!latest || !latest.result) {
+        box.appendChild(el("div", { cls: "empty", text: "Run an assessment to see which controls need work." }));
+        return;
+    }
+    const res = latest.result;
+    const st = res.status || {};
+    const fixes = res.remediation || {};
+    const names = {};
+    CONTROLS.forEach(([key, label]) => { names[key.slice(0, 3)] = label; });
+    const order = { fail: 0, warn: 1, pass: 2 };
+    const codes = Object.keys(fixes).sort((a, b) => (order[st[a]] || 0) - (order[st[b]] || 0));
+    if (!codes.length) {
+        box.appendChild(el("div", { cls: "empty", text: "No gaps found in the latest assessment." }));
+        return;
+    }
+    codes.forEach((code) => {
+        const level = st[code] || "warn";
+        const item = el("div", { cls: `fix-item ${level}` });
+        const head = el("div", { cls: "fix-head" });
+        head.appendChild(el("span", { cls: `pill ${level}`, text: level }));
+        head.appendChild(el("span", { text: names[code] || code }));
+        item.appendChild(head);
+        item.appendChild(el("div", { cls: "fix-text", text: fixes[code] }));
+        box.appendChild(item);
+    });
+}
+
 // ---------------------------------------------------------------- refresh
 async function refresh() {
     const results = await Promise.allSettled([
         getJSON("/api/summary"), getJSON("/api/ce-scores"), getJSON("/api/ce-history"),
         getJSON("/api/events"), getJSON("/api/watchlist"), getJSON("/api/waf-events"),
         getJSON("/api/feedback"), getJSON("/api/evidence-preview"),
-        getJSON("/api/config/sqli"), getJSON("/api/config/xss"),
+        getJSON("/api/config/sqli"), getJSON("/api/config/xss"), getJSON("/api/ce-latest"),
     ]);
-    const [summary, ce, history, events, watch, waf, feedback, evidence, cfgSqli, cfgXss] =
+    const [summary, ce, history, events, watch, waf, feedback, evidence, cfgSqli, cfgXss, latest] =
     results.map((r) => (r.status === "fulfilled" ? r.value : null));
+    renderRemediation(latest);
 
     renderRisk("sqli", cfgSqli);
     renderRisk("xss", cfgXss);
@@ -354,9 +385,13 @@ const LAYER_LABEL = {
     error: "Detection unavailable",
     other: "Other",
 };
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 function setDemoButtons(disabled) {
-    document.querySelectorAll(".demo-buttons button").forEach((b) => { b.disabled = disabled; });
+    document.querySelectorAll(".demo-buttons button").forEach((b) => {
+        if (b.id !== "stop") b.disabled = disabled;
+    });
+    $("#run").disabled = disabled;
 }
 
 async function postJSON(path) {
@@ -386,12 +421,75 @@ function renderSimulation(res) {
     $("#sim-wrap").hidden = false;
 }
 
+// ---------------------------------------------------------------- architecture view
+const ARCH = { client: 90, waf: 330, ai: 590, allowed: 870, error: 590 };
+const archCounts = { client: 0, waf: 0, ai: 0, allowed: 0 };
+const NODE_ID = { waf: "node-waf", ai: "node-ai", allowed: "node-shop", error: "node-ai" };
+
+function setArchCount(key, value) {
+    archCounts[key] = value;
+    const id = { client: "count-client", waf: "count-waf", ai: "count-ai", allowed: "count-shop" }[key];
+    $(`#${id}`).textContent = String(value);
+}
+
+function resetArch() {
+    ["client", "waf", "ai", "allowed"].forEach((k) => setArchCount(k, 0));
+}
+
+function flash(nodeId) {
+    const node = document.getElementById(nodeId);
+    node.classList.add("flash");
+    setTimeout(() => node.classList.remove("flash"), 220);
+}
+
+function animateDot(layer) {
+    return new Promise((resolve) => {
+        const target = ARCH[layer] === undefined ? ARCH.allowed : ARCH[layer];
+        const dot = svg("circle", { cx: ARCH.client, cy: 85, r: 8, class: `arch-dot ${layer}` });
+        $("#arch-dots").appendChild(dot);
+        const start = performance.now();
+        const duration = 450 + (target - ARCH.client) * 0.9;
+
+        function step(now) {
+            const t = Math.min(1, (now - start) / duration);
+            const eased = 1 - Math.pow(1 - t, 2);
+            dot.setAttribute("cx", String(ARCH.client + (target - ARCH.client) * eased));
+            if (t < 1) {
+                requestAnimationFrame(step);
+                return;
+            }
+            dot.remove();
+            if (NODE_ID[layer]) flash(NODE_ID[layer]);
+            if (archCounts[layer] !== undefined) setArchCount(layer, archCounts[layer] + 1);
+            resolve();
+        }
+        requestAnimationFrame(step);
+    });
+}
+
+async function animateResults(results) {
+    const arrivals = [];
+    for (const r of results) {
+        setArchCount("client", archCounts.client + 1);
+        arrivals.push(animateDot(r.layer));
+        await sleep(170);
+    }
+    await Promise.all(arrivals);
+}
+
+async function simulate(scenario) {
+    const res = await postJSON(`/api/simulate/${scenario}`);
+    renderSimulation(res);
+    await animateResults(res.results);
+    return res;
+}
+
 async function runScenario(btn) {
     const label = btn.textContent;
     setDemoButtons(true);
     btn.textContent = "Sending...";
     try {
-        renderSimulation(await postJSON(`/api/simulate/${btn.dataset.scenario}`));
+        await simulate(btn.dataset.scenario);
     } catch (err) {
         notice(`Simulation failed: ${err.message}`);
     } finally {
@@ -399,6 +497,14 @@ async function runScenario(btn) {
         setDemoButtons(false);
         setTimeout(refresh, 2500); // give the WAF logger a moment to record ModSecurity blocks
     }
+}
+
+async function doReset() {
+    const body = await postJSON("/api/demo/reset");
+    resetArch();
+    $("#sim-summary").hidden = true;
+    $("#sim-wrap").hidden = true;
+    return Object.values(body.cleared).reduce((a, b) => a + b, 0);
 }
 
 let resetArmed = null;
@@ -421,11 +527,8 @@ async function resetDemo() {
     btn.textContent = "Resetting...";
     setDemoButtons(true);
     try {
-        const body = await postJSON("/api/demo/reset");
-        const n = Object.values(body.cleared).reduce((a, b) => a + b, 0);
+        const n = await doReset();
         notice(`Demo reset: ${n} records cleared, both APIs back to normal risk.`, true);
-        $("#sim-summary").hidden = true;
-        $("#sim-wrap").hidden = true;
     } catch (err) {
         notice(`Reset failed: ${err.message}`);
     } finally {
@@ -435,10 +538,100 @@ async function resetDemo() {
     }
 }
 
+// ---------------------------------------------------------------- guided demo
+let demoStopped = false;
+
+function caption(step, text) {
+    $("#caption-step").textContent = step;
+    $("#caption-text").textContent = text;
+    $("#caption").hidden = false;
+}
+
+async function pause(ms) {
+    const end = Date.now() + ms;
+    while (Date.now() < end) {
+        if (demoStopped) throw new Error("stopped");
+        await sleep(100);
+    }
+    if (demoStopped) throw new Error("stopped");
+}
+
+async function playDemo() {
+    demoStopped = false;
+    setDemoButtons(true);
+    $("#stop").hidden = false;
+    $("#notice").hidden = true;
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    try {
+        caption("Step 1 of 5", "Starting from a clean state: no attacks recorded and both detection APIs at normal risk.");
+        await doReset();
+        await refresh();
+        await pause(4000);
+
+        caption("Step 2 of 5", "Normal customer traffic, including apostrophes, prices and email addresses. Every request should reach the shop.");
+        await pause(1500);
+        await simulate("normal");
+        await pause(3500);
+
+        caption("Step 3 of 5", "An attack wave: SQL injection and cross-site scripting, plain and obfuscated, mixed in with normal traffic.");
+        await pause(1500);
+        const wave = await simulate("wave");
+        caption("Step 3 of 5", `${wave.counts.waf} attacks stopped by ModSecurity signatures, ${wave.counts.ai} more caught by the AI models, ${wave.counts.allowed} normal requests allowed through.`);
+        await pause(3000);
+        await refresh();
+        await pause(3000);
+
+        caption("Step 4 of 5", "Running the Cyber Essentials assessment: detected attacks become evidence and each control is scored.");
+        await pause(2500);
+        const body = await postJSON("/api/push-evidence");
+        await refresh();
+        if (body.status !== "assessed") throw new Error(body.error || body.status);
+        const scores = body.ce_result.ce_scores || {};
+        const failing = CONTROLS.filter(([key]) => scoreOf(scores, key) < FAIL).map(([, label]) => label.split(" ")[0]);
+        caption("Step 4 of 5", failing.length ?
+            `${failing.join(", ")} now failing, based on the attacks just detected.` :
+            "No controls failing on this evidence.");
+        await pause(5000);
+
+        const plan = body.feedback_applied.plan;
+        const watch = (p) => (p.watch_threshold === null ? "off" : p.watch_threshold);
+        caption("Step 5 of 5", `Feedback loop: risk is now ${plan.sqli.risk_level} for SQL injection and ${plan.xss.risk_level} for XSS. Severity is escalated by +${plan.sqli.severity_escalation} and near misses are watched from ${watch(plan.sqli)} (SQLi) and ${watch(plan.xss)} (XSS). Open the CE report for what to fix.`);
+        $("#report-link").classList.add("on");
+        await pause(9000);
+        $("#caption").hidden = true;
+    } catch (err) {
+        if (err.message === "stopped") {
+            $("#caption").hidden = true;
+        } else {
+            caption("Demo stopped", `Something went wrong: ${err.message}`);
+        }
+    } finally {
+        $("#report-link").classList.remove("on");
+        $("#stop").hidden = true;
+        setDemoButtons(false);
+        refresh();
+    }
+}
+
+// ---------------------------------------------------------------- presenter mode
+function setPresenter(on) {
+    document.body.classList.toggle("presenter", on);
+    $("#presenter").classList.toggle("on", on);
+    try { localStorage.setItem("cybersense-presenter", on ? "1" : "0"); } catch (e) { /* storage unavailable */ }
+}
+
+function savedPresenter() {
+    try { return localStorage.getItem("cybersense-presenter") === "1"; } catch (e) { return false; }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
     $("#run").addEventListener("click", runAssessment);
     document.querySelectorAll("[data-scenario]").forEach((b) => b.addEventListener("click", () => runScenario(b)));
     $("#reset").addEventListener("click", resetDemo);
+    $("#play").addEventListener("click", playDemo);
+    $("#stop").addEventListener("click", () => { demoStopped = true; });
+    $("#presenter").addEventListener("click", () => setPresenter(!document.body.classList.contains("presenter")));
+    setPresenter(savedPresenter());
     refresh();
     setInterval(refresh, REFRESH_MS);
 });
