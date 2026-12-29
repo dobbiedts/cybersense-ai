@@ -346,8 +346,99 @@ async function runAssessment() {
     }
 }
 
+// ---------------------------------------------------------------- demo controls
+const LAYER_LABEL = {
+    waf: "Blocked by WAF",
+    ai: "Blocked by AI",
+    allowed: "Allowed",
+    error: "Detection unavailable",
+    other: "Other",
+};
+
+function setDemoButtons(disabled) {
+    document.querySelectorAll(".demo-buttons button").forEach((b) => { b.disabled = disabled; });
+}
+
+async function postJSON(path) {
+    const r = await fetch(path, { method: "POST", headers: { "X-Requested-With": "cybersense-dashboard" } });
+    const body = await r.json();
+    if (!r.ok) throw new Error(body.error || `HTTP ${r.status}`);
+    return body;
+}
+
+function renderSimulation(res) {
+    const summary = $("#sim-summary");
+    summary.replaceChildren();
+    const head = el("span");
+    head.appendChild(el("strong", { text: `${res.sent} requests` }));
+    head.appendChild(document.createTextNode(` in ${res.seconds}s:`));
+    summary.appendChild(head);
+    ["waf", "ai", "allowed", "error"].forEach((k) => {
+        if (res.counts[k]) summary.appendChild(el("span", { cls: `pill ${k}`, text: `${LAYER_LABEL[k]}: ${res.counts[k]}` }));
+    });
+    summary.hidden = false;
+
+    fillTable("sim", res.results, 3, (r) => {
+        const tr = el("tr");
+        tr.append(cell(r.name), cell(r.request, "code"), pillCell(LAYER_LABEL[r.layer], r.layer));
+        return tr;
+    }, "No requests sent.");
+    $("#sim-wrap").hidden = false;
+}
+
+async function runScenario(btn) {
+    const label = btn.textContent;
+    setDemoButtons(true);
+    btn.textContent = "Sending...";
+    try {
+        renderSimulation(await postJSON(`/api/simulate/${btn.dataset.scenario}`));
+    } catch (err) {
+        notice(`Simulation failed: ${err.message}`);
+    } finally {
+        btn.textContent = label;
+        setDemoButtons(false);
+        setTimeout(refresh, 2500); // give the WAF logger a moment to record ModSecurity blocks
+    }
+}
+
+let resetArmed = null;
+async function resetDemo() {
+    const btn = $("#reset");
+    if (!resetArmed) {
+        // Two-step confirm without a browser dialog
+        btn.textContent = "Click again to wipe all data";
+        btn.classList.add("confirm");
+        resetArmed = setTimeout(() => {
+            btn.textContent = "Reset demo";
+            btn.classList.remove("confirm");
+            resetArmed = null;
+        }, 4000);
+        return;
+    }
+    clearTimeout(resetArmed);
+    resetArmed = null;
+    btn.classList.remove("confirm");
+    btn.textContent = "Resetting...";
+    setDemoButtons(true);
+    try {
+        const body = await postJSON("/api/demo/reset");
+        const n = Object.values(body.cleared).reduce((a, b) => a + b, 0);
+        notice(`Demo reset: ${n} records cleared, both APIs back to normal risk.`, true);
+        $("#sim-summary").hidden = true;
+        $("#sim-wrap").hidden = true;
+    } catch (err) {
+        notice(`Reset failed: ${err.message}`);
+    } finally {
+        btn.textContent = "Reset demo";
+        setDemoButtons(false);
+        refresh();
+    }
+}
+
 document.addEventListener("DOMContentLoaded", () => {
     $("#run").addEventListener("click", runAssessment);
+    document.querySelectorAll("[data-scenario]").forEach((b) => b.addEventListener("click", () => runScenario(b)));
+    $("#reset").addEventListener("click", resetDemo);
     refresh();
     setInterval(refresh, REFRESH_MS);
 });

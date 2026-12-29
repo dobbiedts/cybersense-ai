@@ -43,6 +43,9 @@ WATCH_THRESHOLDS = {
 # Re-run the CE assessment after this many new threats, per risk level
 REASSESS_AFTER = {"normal": 50, "elevated": 20, "critical": 5}
 AUTO_CHECK_SECONDS = int(os.environ.get('AUTO_CHECK_SECONDS', '30'))
+# Demo reset wipes all events and scores: only allowed when explicitly enabled
+DEMO_MODE = os.environ.get('DEMO_MODE', 'false').lower() == 'true'
+DEMO_TABLES = ("threat_events", "watchlist", "waf_events", "ce_scores", "risk_log")
 RISK_ORDER = ["normal", "elevated", "critical"]
 
 
@@ -385,6 +388,32 @@ def health():
 def push_evidence():
     body, status = run_assessment(trigger="manual")
     return jsonify(body), status
+
+
+@app.route('/api/demo/reset', methods=['POST'])
+def demo_reset():
+    """Clear events, scores and risk history and put both APIs back to normal (demo mode only)."""
+    if not DEMO_MODE:
+        return jsonify({"error": "demo reset is disabled (set DEMO_MODE=true on the bridge)"}), 403
+    conn = db()
+    cleared = {}
+    for table in DEMO_TABLES:          # fixed names, never user input
+        try:
+            cleared[table] = conn.execute(f'DELETE FROM {table}').rowcount
+        except sqlite3.OperationalError:
+            cleared[table] = 0
+    conn.commit()
+    conn.close()
+
+    pushed = {}
+    for attack, url in (("sqli", SQLI_API_URL), ("xss", XSS_API_URL)):
+        try:
+            r = requests.post(f"{url}/config/risk", json=expected_config("normal", attack), timeout=5)
+            pushed[attack] = "normal" if r.ok else f"error {r.status_code}"
+        except Exception:
+            pushed[attack] = "unreachable"
+    print(f"[demo-reset] cleared {cleared}, apis {pushed}", flush=True)
+    return jsonify({"status": "reset", "cleared": cleared, "apis": pushed}), 200
 
 
 @app.route('/api/events', methods=['GET'])

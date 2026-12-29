@@ -479,3 +479,57 @@ pre {
     white-space: pre-wrap;
     margin: 12px 0 0;
 }
+
+
+/* demo controls */
+
+.demo-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+button.secondary {
+    background: var(--line);
+    color: var(--text);
+}
+
+button.danger {
+    background: transparent;
+    color: var(--fail);
+    border: 1px solid var(--fail);
+    margin-left: auto;
+}
+
+button.danger.confirm {
+    background: var(--fail);
+    color: #fff;
+}
+
+.sim-summary {
+    margin-top: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    align-items: center;
+    color: var(--muted);
+}
+
+.sim-summary strong {
+    color: var(--text);
+}
+
+#sim-wrap {
+    margin-top: 10px;
+    max-height: 260px;
+}
+
+.pill.allowed {
+    color: var(--pass);
+    background: rgba(63, 179, 127, .15);
+}
+
+.pill.error,
+.pill.other {
+    color: var(--warn);
+}

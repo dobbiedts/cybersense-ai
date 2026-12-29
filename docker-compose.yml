@@ -132,6 +132,10 @@ services:
     restart: unless-stopped
     ports:
       - "127.0.0.1:5003:5003"
+    environment:
+      # Allows the dashboard's "Reset demo" button to wipe events and scores.
+      # Set to false (or remove) on any deployment holding real data.
+      - DEMO_MODE=true
     volumes:
       - event-data:/data
     depends_on:
@@ -175,6 +179,7 @@ services:
       - "127.0.0.1:5004:5004"
     environment:
       - BRIDGE_URL=http://bridge:5003
+      - TARGET_URL=http://nginx-modsecurity:8080
       - SQLI_CONFIG_URL=http://sql-api:5000/config
       - XSS_CONFIG_URL=http://xss-api:5000/config
     healthcheck:
@@ -184,6 +189,7 @@ services:
       retries: 5
     depends_on:
       - bridge
+      - nginx-modsecurity
     networks:
       - security-net
 

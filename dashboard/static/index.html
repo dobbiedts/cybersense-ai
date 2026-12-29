@@ -23,6 +23,31 @@
     <p id="notice" class="notice" hidden></p>
 
     <main>
+        <section class="card demo">
+            <h2>Demo controls <span class="muted">(sends test traffic through ModSecurity and the AI gate to the demo shop)</span></h2>
+            <div class="demo-buttons">
+                <button type="button" class="secondary" data-scenario="normal">Normal traffic</button>
+                <button type="button" data-scenario="sqli">SQL injection</button>
+                <button type="button" data-scenario="xss">XSS</button>
+                <button type="button" data-scenario="obfuscated">Obfuscated attacks</button>
+                <button type="button" data-scenario="wave">Full attack wave</button>
+                <button type="button" id="reset" class="danger">Reset demo</button>
+            </div>
+            <div id="sim-summary" class="sim-summary" hidden></div>
+            <div class="table-wrap" id="sim-wrap" hidden>
+                <table id="sim">
+                    <thead>
+                        <tr>
+                            <th>Test</th>
+                            <th>Request</th>
+                            <th>Result</th>
+                        </tr>
+                    </thead>
+                    <tbody></tbody>
+                </table>
+            </div>
+        </section>
+
         <section class="row">
             <article class="card risk" id="risk-sqli">
                 <h2>SQL injection API</h2>
